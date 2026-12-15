@@ -449,6 +449,55 @@ bool is_shell_hotkey(const SDL_Keysym& key)
         && (key.mod & KMOD_ALT) != 0;
 }
 
+// The paste chord in a connected session. The remote has no access to this
+// host's clipboard, so a bare Cmd-V / Ctrl+V forwarded as a keystroke does
+// nothing on the remote side -- it would paste the remote's own (empty)
+// clipboard. We instead read this host's clipboard and type it in. The chord
+// follows the same convention as the library text fields: Cmd-V on macOS,
+// Ctrl+V elsewhere, and Shift-Insert everywhere.
+bool is_session_paste(const SDL_Keysym& key)
+{
+    const bool shift = (key.mod & KMOD_SHIFT) != 0;
+#ifdef __APPLE__
+    const bool command = (key.mod & KMOD_GUI) != 0;
+#else
+    const bool command = (key.mod & KMOD_CTRL) != 0;
+#endif
+    return (key.sym == SDLK_v && command) || (key.sym == SDLK_INSERT && shift);
+}
+
+// Inject this host's clipboard into the remote as typed text: each Unicode
+// scalar is sent as its own key down/up, exactly as SDL_TEXTINPUT does for a
+// typed character (a newline carries through as its own scalar, so a pasted
+// multi-line command runs). Copy the other way needs the server to hand back
+// the remote selection and is not offered here.
+void paste_clipboard_to_remote(DesktopController& desktop)
+{
+    char* clip = SDL_GetClipboardText();
+    if (clip == nullptr)
+        return;
+    const std::string_view text(clip);
+    for (std::size_t i = 0; i < text.size();) {
+        const auto lead = static_cast<unsigned char>(text[i]);
+        std::size_t len = 1;
+        if ((lead & 0x80U) == 0x00U)
+            len = 1;
+        else if ((lead & 0xE0U) == 0xC0U)
+            len = 2;
+        else if ((lead & 0xF0U) == 0xE0U)
+            len = 3;
+        else if ((lead & 0xF8U) == 0xF0U)
+            len = 4;
+        len = std::min(len, text.size() - i);
+        const std::string_view scalar = text.substr(i, len);
+        const auto raw = first_utf8_scalar(scalar);
+        desktop.send(InputEncoder::key(true, scalar, raw, 0));
+        desktop.send(InputEncoder::key(false, scalar, raw, 0));
+        i += len;
+    }
+    SDL_free(clip);
+}
+
 // Upload `surface` into `texture`, (re)creating it when the size changed.
 void upload(SDL_Renderer* renderer, SDL_Texture*& texture, const Surface& surface)
 {
@@ -720,6 +769,11 @@ DesktopEnd run_desktop(DesktopSize size, SessionLink& link, const std::string& n
                     if (is_shell_hotkey(event.key.keysym)) {
                         if (event.type == SDL_KEYDOWN && event.key.repeat == 0)
                             shell.toggle();
+                        break;
+                    }
+                    if (event.type == SDL_KEYDOWN
+                        && is_session_paste(event.key.keysym)) {
+                        paste_clipboard_to_remote(desktop);
                         break;
                     }
                     desktop.set_modifiers(modifier_mask(SDL_GetModState()));
