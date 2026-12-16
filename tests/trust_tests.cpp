@@ -648,7 +648,7 @@ Identity make_identity(const char* common_name, long serial)
     X509_gmtime_adj(X509_getm_notBefore(id.cert), -60);
     X509_gmtime_adj(X509_getm_notAfter(id.cert), 3600);
     X509_set_pubkey(id.cert, id.key);
-    X509_NAME* name = X509_get_subject_name(id.cert);
+    X509_NAME* name = const_cast<X509_NAME*>(X509_get_subject_name(id.cert));
     // Like the real broker: a name that is NOT what the client dials.
     X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
                                reinterpret_cast<const unsigned char*>(common_name),

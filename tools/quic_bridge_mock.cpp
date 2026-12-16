@@ -841,7 +841,7 @@ int make_cert(const char* certPath, const char* keyPath)
     X509_gmtime_adj(X509_getm_notBefore(cert), -3600);
     X509_gmtime_adj(X509_getm_notAfter(cert), 7 * 24 * 3600);
     X509_set_pubkey(cert, key);
-    X509_NAME* name = X509_get_subject_name(cert);
+    X509_NAME* name = const_cast<X509_NAME*>(X509_get_subject_name(cert));
     X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC,
                                reinterpret_cast<const unsigned char*>("localhost"),
                                -1, -1, 0);
