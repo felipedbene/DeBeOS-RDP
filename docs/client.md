@@ -333,6 +333,14 @@ Monitor (PROTOCOL.md §8.1). It is a message, not the chord, because Team Monito
 is raised by the local keyboard driver, which remote input never passes through;
 against a server without the capability the button is not shown at all.
 
+**Paste into the session.** The remote has no access to the local clipboard, so
+the paste chord (Cmd-V on macOS, Ctrl+V elsewhere, and Shift-Insert everywhere)
+is handled on the client: it reads this host's clipboard and types it into the
+session, one Unicode scalar per key down/up, exactly as typed text is sent. A
+newline carries through as its own scalar, so a pasted multi-line command runs.
+Copy out of the session is not offered -- it needs the server to hand back the
+remote selection, which the protocol does not carry.
+
 **Size** changes the remote resolution on the live connection. Its row offers
 **Fit** (follow the window: each resize is requested once the window has held
 still for 250 ms, because every mode change makes app_server repaint the whole
